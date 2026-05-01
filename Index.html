@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Paint Stock</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f0f0f; --surface: #1a1a1a; --surface2: #242424;
+    --border: #2e2e2e; --accent: #f5c842; --text: #f0f0f0;
+    --muted: #6b6b6b; --green: #4caf82; --red: #e05b5b; --blue: #5a9fe8;
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; }
+
+  /* ── Welcome / Sign-in screen ── */
+  #welcome-screen {
+    position: fixed; inset: 0; background: var(--bg);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 999; padding: 2rem; text-align: center;
+  }
+  #welcome-screen.hidden { display: none; }
+
+  .welcome-icon { font-size: 3.5rem; margin-bottom: 1rem; }
+  .welcome-title {
+    font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800;
+    color: var(--accent); margin-bottom: 0.3rem;
+  }
+  .welcome-sub { color: var(--muted); font-size: 0.82rem; margin-bottom: 2.5rem; line-height: 1.6; }
+
+  .signin-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 2rem; width: 100%; max-width: 320px;
+  }
+  .signin-card h2 {
+    font-family: 'Syne', sans-serif; font-size: 1rem; font-weight: 700;
+    margin-bottom: 0.4rem; color: var(--text);
+  }
+  .signin-card p { font-size: 0.75rem; color: var(--muted); margin-bottom: 1.5rem; line-height: 1.6; }
+
+  .google-btn {
+    width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.7rem;
+    background: #fff; color: #1a1a1a; border: none; border-radius: 8px;
+    padding: 0.75rem 1rem; font-size: 0.88rem; font-weight: 600;
+    cursor: pointer; font-family: 'DM Mono', monospace;
+    transition: background 0.15s, box-shadow 0.15s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .google-btn:hover { background: #f5f5f5; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+  .google-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+  .divider {
+    display: flex; align-items: center; gap: 0.8rem;
+    margin: 1.2rem 0; color: var(--muted); font-size: 0.72rem;
+  }
+  .divider::before, .divider::after { content:''; flex:1; height:1px; background: var(--border); }
+
+  .local-btn {
+    width: 100%; background: transparent; border: 1px solid var(--border);
+    color: var(--muted); border-radius: 8px; padding: 0.65rem 1rem;
+    font-family: 'DM Mono', monospace; font-size: 0.8rem; cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .local-btn:hover { border-color: var(--accent); color: var(--text); }
+
+  .signin-note { font-size: 0.68rem; color: var(--muted); margin-top: 1rem; line-height: 1.5; }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0.9rem 1.5rem; display: flex; align-items: center;
+    justify-content: space-between; position: sticky; top: 0; z-index: 100;
+  }
+  header h1 { font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 800; color: var(--accent); }
+  header h1 span { color: var(--text); }
+
+  .header-right { display: flex; align-items: center; gap: 0.8rem; }
+  .stats { font-size: 0.7rem; color: var(--muted); }
+  .stats b { color: var(--accent); }
+
+  .user-pill {
+    display: flex; align-items: center; gap: 0.5rem;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 0.3rem 0.7rem 0.3rem 0.4rem;
+    font-size: 0.7rem; color: var(--muted); cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .user-pill:hover { border-color: var(--red); color: var(--red); }
+  .user-avatar {
+    width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
+    background: var(--border); flex-shrink: 0;
+  }
+  .user-avatar.placeholder {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.65rem; color: var(--muted); background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  /* ── Drive bar ── */
+  .drive-bar {
+    background: #0d1a0d; border-bottom: 1px solid #1a3a1a;
+    padding: 0.55rem 1.5rem; display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap;
+  }
+  .drive-status { flex: 1; font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; gap: 0.45rem; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .dot.green { background: var(--green); }
+  .dot.yellow { background: var(--accent); animation: blink 0.8s infinite; }
+  .dot.red { background: var(--red); }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .drive-btn {
+    border: none; border-radius: 6px; padding: 0.38rem 0.8rem;
+    font-family: 'DM Mono', monospace; font-size: 0.72rem; cursor: pointer;
+    transition: opacity 0.15s; white-space: nowrap;
+  }
+  .drive-btn:hover { opacity: 0.82; }
+  .drive-btn.save { background: #1a4a2e; color: var(--green); border: 1px solid #2a6a3e; }
+  .drive-btn.load { background: #162a20; color: #7acfa0; border: 1px solid #1e4a30; }
+
+  /* local bar */
+  .local-bar {
+    background: #1a1520; border-bottom: 1px solid #2a2035;
+    padding: 0.55rem 1.5rem; display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap;
+  }
+  .local-status { flex: 1; font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; gap: 0.45rem; }
+  .local-btn2 {
+    border: none; border-radius: 6px; padding: 0.38rem 0.8rem;
+    font-family: 'DM Mono', monospace; font-size: 0.72rem; cursor: pointer;
+    transition: opacity 0.15s; white-space: nowrap;
+  }
+  .local-btn2.backup { background: #2a1e4a; color: #c8a8f8; border: 1px solid #3a2e6e; }
+  .local-btn2.restore { background: #1e1836; color: #9b7fe8; border: 1px solid #2e2456; }
+  .local-btn2:hover { opacity: 0.82; }
+
+  #file-loader { display: none; }
+
+  /* ── Input ── */
+  .input-zone { padding: 1.2rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .input-row { display: flex; gap: 0.6rem; }
+  .code-input {
+    flex: 1; background: var(--bg); border: 1.5px solid var(--border); border-radius: 8px;
+    color: var(--text); font-family: 'DM Mono', monospace; font-size: 1.05rem;
+    padding: 0.75rem 1rem; outline: none; text-transform: uppercase; letter-spacing: 1px;
+    transition: border-color 0.15s;
+  }
+  .code-input:focus { border-color: var(--accent); }
+  .code-input::placeholder { text-transform: none; letter-spacing: 0; color: var(--muted); font-size: 0.85rem; }
+  .log-btn {
+    background: var(--accent); color: #000; border: none; border-radius: 8px;
+    padding: 0 1.2rem; font-family: 'Syne', sans-serif; font-weight: 800; font-size: 0.85rem; cursor: pointer;
+  }
+  .cam-btn {
+    background: var(--surface2); border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 0 0.9rem; cursor: pointer; font-size: 1.2rem;
+    display: flex; align-items: center; transition: border-color 0.15s;
+  }
+  .cam-btn:hover, .cam-btn.active { border-color: var(--accent); background: #2a2200; }
+  .flash { margin-top: 0.6rem; font-size: 0.78rem; min-height: 1.1em; }
+  .flash.added { color: var(--accent); }
+  .flash.new   { color: var(--green); }
+  .flash.info  { color: var(--blue); }
+  .flash.err   { color: var(--red); }
+  .flash.ok    { color: var(--green); }
+
+  /* ── Camera ── */
+  .cam-area { display: none; position: relative; background: #000; border-bottom: 1px solid var(--border); overflow: hidden; height: 220px; }
+  .cam-area.open { display: block; }
+  #scanner-container { width: 100%; height: 100%; position: relative; }
+  #scanner-container video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #scanner-container canvas.drawingBuffer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  .cam-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .scan-frame { width: 240px; height: 100px; border: 2px solid var(--accent); border-radius: 8px; position: relative; box-shadow: 0 0 0 9999px rgba(0,0,0,0.45); }
+  .scan-line { position: absolute; left: 4px; right: 4px; height: 2px; background: var(--accent); opacity: 0.85; animation: scanline 1.8s ease-in-out infinite; }
+  @keyframes scanline { 0%,100%{top:10%} 50%{top:85%} }
+  .cam-hint { margin-top: 10px; font-size: 0.72rem; color: rgba(255,255,255,0.55); }
+  .cam-close { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 6px; padding: 0.3rem 0.65rem; font-size: 0.75rem; cursor: pointer; font-family: 'DM Mono', monospace; }
+
+  /* ── Toolbar ── */
+  .toolbar { padding: 0.7rem 1.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--surface2); }
+  .search { flex: 1; min-width: 120px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.8rem; padding: 0.45rem 0.75rem; outline: none; }
+  .search:focus { border-color: var(--accent); }
+  .tb-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 0.4rem 0.75rem; font-family: 'DM Mono', monospace; font-size: 0.75rem; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+  .tb-btn:hover, .tb-btn.active { border-color: var(--accent); color: var(--accent); }
+  .tb-btn.export { background: var(--green); border-color: var(--green); color: #000; }
+  .tb-btn.danger { border-color: transparent; color: var(--muted); }
+  .tb-btn.danger:hover { border-color: var(--red); color: var(--red); }
+
+  /* ── Stock list ── */
+  .stock-area { padding: 1rem 1.5rem 5rem; }
+  .stock-list { display: flex; flex-direction: column; gap: 0.4rem; }
+  .stock-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; gap: 0.8rem; padding: 0.75rem 1rem; animation: pop 0.18s ease; transition: border-color 0.25s; }
+  @keyframes pop { from{opacity:0;transform:scale(0.97)} to{opacity:1;transform:scale(1)} }
+  .stock-item.highlight { border-color: var(--accent); }
+  .item-code { flex: 1; font-size: 0.95rem; letter-spacing: 1px; text-transform: uppercase; }
+  .qty-wrap { display: flex; align-items: center; gap: 0.5rem; }
+  .qty-btn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-size: 1.1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.12s, border-color 0.12s; line-height: 1; }
+  .qty-btn:hover { background: var(--accent); border-color: var(--accent); color: #000; }
+  .qty-btn.minus:hover { background: var(--red); border-color: var(--red); color: #fff; }
+  .qty-val { font-size: 1rem; font-weight: 500; min-width: 2ch; text-align: center; }
+  .del-btn { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 0.2rem 0.3rem; border-radius: 4px; transition: color 0.15s; }
+  .del-btn:hover { color: var(--red); }
+  .empty { text-align: center; padding: 4rem 1rem; color: var(--muted); font-size: 0.85rem; line-height: 1.8; }
+  .empty .icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ══ WELCOME / SIGN-IN SCREEN ══ -->
+<div id="welcome-screen">
+  <div class="welcome-icon">🎨</div>
+  <div class="welcome-title">PAINT STOCK</div>
+  <div class="welcome-sub">Track your paint inventory from anywhere.<br>Sign in to sync across all your devices.</div>
+
+  <div class="signin-card">
+    <h2>Get started</h2>
+    <p>Sign in with Google to save your stock to Google Drive — accessible from any phone or computer.</p>
+
+    <button class="google-btn" onclick="signInWithGoogle()">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+      </svg>
+      Continue with Google
+    </button>
+
+    <div class="divider">or</div>
+
+    <button class="local-btn" onclick="useLocally()">Continue without account</button>
+
+    <div class="signin-note">
+      Without an account your data stays on this device only. You can always sign in later.
+    </div>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ══ -->
+<div id="app" style="display:none;">
+
+  <header>
+    <h1>🎨 PAINT <span>STOCK</span></h1>
+    <div class="header-right">
+      <div class="stats">Codes: <b id="s-codes">0</b> | Total: <b id="s-qty">0</b></div>
+      <div class="user-pill" id="user-pill" onclick="signOut()" title="Sign out"></div>
+    </div>
+  </header>
+
+  <!-- Drive sync bar (shown when signed in) -->
+  <div class="drive-bar" id="drive-bar" style="display:none;">
+    <div class="drive-status">
+      <span class="dot" id="drive-dot"></span>
+      <span id="drive-msg">Not synced yet</span>
+    </div>
+    <button class="drive-btn save" onclick="saveToDrive()">↑ Save to Drive</button>
+    <button class="drive-btn load" onclick="loadFromDrive()">↓ Load from Drive</button>
+  </div>
+
+  <!-- Local bar (shown when not signed in) -->
+  <div class="local-bar" id="local-bar" style="display:none;">
+    <div class="local-status">
+      <span class="dot" style="background:#9b7fe8;"></span>
+      <span id="local-msg">Auto-saved on this device</span>
+    </div>
+    <button class="local-btn2 backup" onclick="backupFile()">↓ Backup</button>
+    <button class="local-btn2 restore" onclick="document.getElementById('file-loader').click()">↑ Restore</button>
+  </div>
+
+  <input type="file" id="file-loader" accept=".json" onchange="handleFileUpload(event)" />
+
+  <div class="input-zone">
+    <div class="input-row">
+      <input class="code-input" id="code-input" type="text" placeholder="Type paint code…" autocomplete="off" />
+      <button class="cam-btn" id="cam-btn" onclick="toggleCamera()" title="Scan barcode">📷</button>
+      <button class="log-btn" onclick="logCode()">LOG</button>
+    </div>
+    <div class="flash" id="flash"></div>
+  </div>
+
+  <div class="cam-area" id="cam-area">
+    <div id="scanner-container"></div>
+    <div class="cam-overlay">
+      <div class="scan-frame"><div class="scan-line"></div></div>
+      <div class="cam-hint">Point camera at barcode or QR code</div>
+    </div>
+    <button class="cam-close" onclick="stopCamera()">✕ Close</button>
+  </div>
+
+  <div class="toolbar">
+    <input class="search" id="search" placeholder="Search code…" oninput="render()" />
+    <button class="tb-btn" id="sort-alpha" onclick="setSort('alpha')">A–Z</button>
+    <button class="tb-btn" id="sort-qty" onclick="setSort('qty')">By Qty</button>
+    <button class="tb-btn export" onclick="exportCSV()">Export CSV</button>
+    <button class="tb-btn danger" onclick="clearAll()">Clear All</button>
+  </div>
+
+  <div class="stock-area">
+    <div class="stock-list" id="stock-list"></div>
+  </div>
+
+</div><!-- end #app -->
+
+<script>
+  const CLIENT_ID = '168552684721-i3230hknebgnjno58dfdcpv9s2hfm3ck.apps.googleusercontent.com';
+  const SCOPES = 'https://www.googleapis.com/auth/drive.file';
+  const DRIVE_FILE = 'paint-stock-data.json';
+
+  let stock = [];
+  let sortMode = 'order';
+  let cameraRunning = false;
+  let scanCooldown = false;
+  let driveFileId = null;
+  let accessToken = null;
+  let userMode = null; // 'google' | 'local'
+
+  // ══ INIT ══
+  window.addEventListener('load', () => {
+    // Check if user already chose a mode
+    const savedMode = localStorage.getItem('ps-mode');
+    const savedToken = localStorage.getItem('ps-token');
+
+    if (savedMode === 'local') {
+      startLocalMode();
+    } else if (savedMode === 'google' && savedToken) {
+      accessToken = savedToken;
+      driveFileId = localStorage.getItem('ps-drive-id') || null;
+      const name = localStorage.getItem('ps-user-name') || 'User';
+      const pic  = localStorage.getItem('ps-user-pic')  || '';
+      startGoogleMode(name, pic);
+    } else {
+      showWelcome();
+    }
+  });
+
+  function showWelcome() {
+    document.getElementById('welcome-screen').classList.remove('hidden');
+    document.getElementById('app').style.display = 'none';
+  }
+
+  // ══ GOOGLE SIGN-IN ══
+  function signInWithGoogle() {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      callback: async (response) => {
+        if (response.error) { alert('Sign-in failed: ' + response.error); return; }
+        accessToken = response.access_token;
+        localStorage.setItem('ps-token', accessToken);
+
+        // Get user profile
+        try {
+          const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: 'Bearer ' + accessToken }
+          });
+          const profile = await r.json();
+          const name = profile.name || profile.email || 'User';
+          const pic  = profile.picture || '';
+          localStorage.setItem('ps-user-name', name);
+          localStorage.setItem('ps-user-pic', pic);
+          localStorage.setItem('ps-mode', 'google');
+          startGoogleMode(name, pic);
+          // Auto-load from drive on first sign in
+          await loadFromDrive();
+        } catch(e) {
+          startGoogleMode('User', '');
+        }
+      }
+    });
+    client.requestAccessToken();
+  }
+
+  function startGoogleMode(name, pic) {
+    userMode = 'google';
+    stock = JSON.parse(localStorage.getItem('ps-stock-' + name.replace(/\s/g,'_')) || '[]');
+    document.getElementById('welcome-screen').classList.add('hidden');
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('drive-bar').style.display = 'flex';
+    document.getElementById('local-bar').style.display = 'none';
+
+    // User pill
+    const pill = document.getElementById('user-pill');
+    if (pic) {
+      pill.innerHTML = `<img src="${pic}" class="user-avatar" referrerpolicy="no-referrer" /> ${name.split(' ')[0]} · Sign out`;
+    } else {
+      pill.innerHTML = `<div class="user-avatar placeholder">👤</div> ${name.split(' ')[0]} · Sign out`;
+    }
+
+    render();
+  }
+
+  function useLocally() {
+    localStorage.setItem('ps-mode', 'local');
+    startLocalMode();
+  }
+
+  function startLocalMode() {
+    userMode = 'local';
+    stock = JSON.parse(localStorage.getItem('paintstock-local') || '[]');
+    document.getElementById('welcome-screen').classList.add('hidden');
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('drive-bar').style.display = 'none';
+    document.getElementById('local-bar').style.display = 'flex';
+
+    const pill = document.getElementById('user-pill');
+    pill.innerHTML = `<div class="user-avatar placeholder">👤</div> Local · Sign in`;
+    pill.onclick = () => {
+      localStorage.removeItem('ps-mode');
+      showWelcome();
+    };
+
+    render();
+  }
+
+  function signOut() {
+    if (!confirm('Sign out? Your local data stays saved.')) return;
+    accessToken = null;
+    localStorage.removeItem('ps-mode');
+    localStorage.removeItem('ps-token');
+    localStorage.removeItem('ps-drive-id');
+    stock = [];
+    showWelcome();
+  }
+
+  // ══ LOCAL SAVE ══
+  function saveLocal() {
+    if (userMode === 'google') {
+      const name = localStorage.getItem('ps-user-name') || 'user';
+      localStorage.setItem('ps-stock-' + name.replace(/\s/g,'_'), JSON.stringify(stock));
+    } else {
+      localStorage.setItem('paintstock-local', JSON.stringify(stock));
+      document.getElementById('local-msg').textContent = 'Saved at ' + new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    }
+  }
+
+  // ══ GOOGLE DRIVE ══
+  function setDriveStatus(state, msg) {
+    const dot = document.getElementById('drive-dot');
+    dot.className = 'dot ' + (state==='synced'?'green': state==='saving'?'yellow': state==='error'?'red':'');
+    document.getElementById('drive-msg').textContent = msg;
+  }
+
+  async function driveRequest(method, url, body, extraHeaders) {
+    const headers = { Authorization: 'Bearer ' + accessToken, ...extraHeaders };
+    const opts = { method, headers };
+    if (body) opts.body = body;
+    const r = await fetch(url, opts);
+    if (r.status === 401) { signOut(); throw new Error('Session expired. Please sign in again.'); }
+    return r;
+  }
+
+  async function saveToDrive() {
+    if (!accessToken) return;
+    setDriveStatus('saving', 'Saving to Google Drive…');
+    const content = JSON.stringify({ stock, savedAt: new Date().toISOString() }, null, 2);
+
+    try {
+      if (driveFileId) {
+        // Update existing file
+        await driveRequest('PATCH',
+          `https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=media`,
+          content, { 'Content-Type': 'application/json' }
+        );
+      } else {
+        // Search for existing file first
+        const search = await driveRequest('GET',
+          `https://www.googleapis.com/drive/v3/files?q=name='${DRIVE_FILE}' and trashed=false&fields=files(id,name)`
+        );
+        const data = await search.json();
+        if (data.files && data.files.length > 0) {
+          driveFileId = data.files[0].id;
+          localStorage.setItem('ps-drive-id', driveFileId);
+          await driveRequest('PATCH',
+            `https://www.googleapis.com/upload/drive/v3/files/${driveFileId}?uploadType=media`,
+            content, { 'Content-Type': 'application/json' }
+          );
+        } else {
+          // Create new
+          const meta = new Blob([JSON.stringify({ name: DRIVE_FILE, mimeType: 'application/json' })], { type: 'application/json' });
+          const fileContent = new Blob([content], { type: 'application/json' });
+          const form = new FormData();
+          form.append('metadata', meta);
+          form.append('file', fileContent);
+          const create = await driveRequest('POST',
+            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+            form
+          );
+          const created = await create.json();
+          driveFileId = created.id;
+          localStorage.setItem('ps-drive-id', driveFileId);
+        }
+      }
+
+      const t = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+      setDriveStatus('synced', `Saved to Drive at ${t}`);
+      flash('✓ Saved to Google Drive', 'ok');
+    } catch(e) {
+      setDriveStatus('error', 'Save failed');
+      flash('Drive error: ' + e.message, 'err');
+    }
+  }
+
+  async function loadFromDrive() {
+    if (!accessToken) return;
+    setDriveStatus('saving', 'Loading from Google Drive…');
+    try {
+      // Find file
+      let fileId = driveFileId;
+      if (!fileId) {
+        const search = await driveRequest('GET',
+          `https://www.googleapis.com/drive/v3/files?q=name='${DRIVE_FILE}' and trashed=false&fields=files(id,name)`
+        );
+        const data = await search.json();
+        if (!data.files || data.files.length === 0) {
+          setDriveStatus('', 'No saved data found in Drive');
+          flash('No Drive data found — starting fresh', 'info');
+          return;
+        }
+        fileId = data.files[0].id;
+        driveFileId = fileId;
+        localStorage.setItem('ps-drive-id', fileId);
+      }
+
+      const res = await driveRequest('GET',
+        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`
+      );
+      const loaded = await res.json();
+      if (loaded.stock && Array.isArray(loaded.stock)) {
+        stock = loaded.stock;
+        saveLocal(); render();
+        const t = loaded.savedAt ? new Date(loaded.savedAt).toLocaleString() : '';
+        setDriveStatus('synced', `Loaded${t ? ' — last saved ' + t : ''}`);
+        flash(`✓ Loaded ${stock.length} codes from Drive`, 'ok');
+      } else {
+        setDriveStatus('error', 'File format unrecognised');
+        flash('Drive file format not recognised', 'err');
+      }
+    } catch(e) {
+      setDriveStatus('error', 'Load failed');
+      flash('Drive error: ' + e.message, 'err');
+    }
+  }
+
+  // ══ LOCAL FILE BACKUP ══
+  function backupFile() {
+    const content = JSON.stringify({ stock, savedAt: new Date().toISOString() }, null, 2);
+    const a = document.createElement('a');
+    a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(content);
+    a.download = 'paint-stock-backup.json'; a.click();
+    flash('Backup downloaded', 'ok');
+  }
+
+  function handleFileUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (data.stock && Array.isArray(data.stock)) {
+          stock = data.stock; saveLocal(); render();
+          flash(`✓ Restored ${stock.length} codes`, 'ok');
+        } else { flash('File not recognised', 'err'); }
+      } catch { flash('Could not read file', 'err'); }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  // ══ LOG CODE ══
+  function logCode(scannedCode) {
+    const raw = (scannedCode || document.getElementById('code-input').value).trim().toUpperCase();
+    if (!raw) return;
+    const existing = stock.find(s => s.code === raw);
+    if (existing) {
+      existing.qty++;
+      flash(`+1 → ${raw}  (now ${existing.qty})`, 'added');
+    } else {
+      stock.push({ code: raw, qty: 1 });
+      flash(`New code: ${raw}`, 'new');
+    }
+    saveLocal(); render(); highlight(raw);
+    if (!scannedCode) {
+      document.getElementById('code-input').value = '';
+      document.getElementById('code-input').focus();
+    }
+  }
+
+  // ══ CAMERA ══
+  function toggleCamera() { cameraRunning ? stopCamera() : startCamera(); }
+
+  function startCamera() {
+    document.getElementById('cam-area').classList.add('open');
+    document.getElementById('cam-btn').classList.add('active');
+    Quagga.init({
+      inputStream: { type: 'LiveStream', target: document.getElementById('scanner-container'), constraints: { facingMode: 'environment', width: {ideal:1280}, height: {ideal:720} } },
+      decoder: { readers: ['code_128_reader','ean_reader','ean_8_reader','code_39_reader','upc_reader','upc_e_reader'] },
+      locate: true
+    }, function(err) {
+      if (err) { alert('Could not access camera: ' + err); stopCamera(); return; }
+      Quagga.start(); cameraRunning = true;
+    });
+    Quagga.onDetected(function(result) {
+      const code = result?.codeResult?.code;
+      if (!code || scanCooldown) return;
+      scanCooldown = true;
+      setTimeout(() => { scanCooldown = false; }, 2000);
+      if (navigator.vibrate) navigator.vibrate(80);
+      logCode(code);
+    });
+  }
+
+  function stopCamera() {
+    if (cameraRunning) { Quagga.stop(); cameraRunning = false; }
+    document.getElementById('cam-area').classList.remove('open');
+    document.getElementById('cam-btn').classList.remove('active');
+    document.getElementById('scanner-container').innerHTML = '';
+  }
+
+  // ══ QTY ══
+  function changeQty(code, d) {
+    const item = stock.find(s => s.code === code);
+    if (!item) return;
+    item.qty = Math.max(0, item.qty + d);
+    saveLocal(); render();
+  }
+
+  function deleteItem(code) {
+    stock = stock.filter(s => s.code !== code);
+    saveLocal(); render();
+  }
+
+  // ══ SORT ══
+  function setSort(mode) {
+    sortMode = sortMode === mode ? 'order' : mode;
+    document.getElementById('sort-alpha').classList.toggle('active', sortMode === 'alpha');
+    document.getElementById('sort-qty').classList.toggle('active', sortMode === 'qty');
+    render();
+  }
+
+  // ══ RENDER ══
+  function render() {
+    const q = document.getElementById('search').value.trim().toUpperCase();
+    let list = q ? stock.filter(s => s.code.includes(q)) : [...stock];
+    if (sortMode === 'alpha') list.sort((a,b) => a.code.localeCompare(b.code));
+    if (sortMode === 'qty')   list.sort((a,b) => b.qty - a.qty);
+    const el = document.getElementById('stock-list');
+    if (!list.length) {
+      el.innerHTML = `<div class="empty"><div class="icon">🪣</div>No stock logged yet.<br>Type a code or tap 📷 to scan.</div>`;
+    } else {
+      el.innerHTML = list.map(s => `
+        <div class="stock-item" id="item-${CSS.escape(s.code)}">
+          <div class="item-code">${s.code}</div>
+          <div class="qty-wrap">
+            <button class="qty-btn minus" onclick="changeQty('${s.code.replace(/'/g,"\\'")}', -1)">−</button>
+            <span class="qty-val">${s.qty}</span>
+            <button class="qty-btn" onclick="changeQty('${s.code.replace(/'/g,"\\'")}', 1)">+</button>
+          </div>
+          <button class="del-btn" onclick="deleteItem('${s.code.replace(/'/g,"\\'")}')">✕</button>
+        </div>`).join('');
+    }
+    document.getElementById('s-codes').textContent = stock.length;
+    document.getElementById('s-qty').textContent = stock.reduce((a,s) => a + s.qty, 0);
+  }
+
+  function highlight(code) {
+    setTimeout(() => {
+      const el = document.getElementById('item-' + CSS.escape(code));
+      if (!el) return;
+      el.classList.add('highlight');
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      setTimeout(() => el.classList.remove('highlight'), 1500);
+    }, 60);
+  }
+
+  let ft;
+  function flash(msg, type) {
+    const el = document.getElementById('flash');
+    el.textContent = msg; el.className = 'flash ' + type;
+    clearTimeout(ft);
+    ft = setTimeout(() => { el.textContent = ''; el.className = 'flash'; }, 3000);
+  }
+
+  function exportCSV() {
+    if (!stock.length) { alert('Nothing to export.'); return; }
+    const csv = 'Code,Quantity\n' + stock.map(s => `"${s.code}",${s.qty}`).join('\n');
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+    a.download = 'paint-stock.csv'; a.click();
+  }
+
+  function clearAll() {
+    if (!confirm('Clear all stock?')) return;
+    stock = []; saveLocal(); render();
+  }
+
+  document.getElementById('code-input').addEventListener('keydown', e => { if (e.key === 'Enter') logCode(); });
+</script>
+</body>
+</html>
